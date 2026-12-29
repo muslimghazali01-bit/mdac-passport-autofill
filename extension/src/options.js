@@ -213,8 +213,17 @@
     showSaveStatus(`✅ Tetapan "${updated.presetName}" berjaya disimpan!`);
   });
 
-  openScannerBtn.addEventListener('click', () => {
-    ext.runtime.sendMessage({ type: 'OPEN_SCANNER' });
+  openScannerBtn.addEventListener('click', async () => {
+    await Presets.storageSet({ mdac_open_scanner_on_load: Date.now() });
+    try {
+      ext.runtime.sendMessage({ type: 'OPEN_SCANNER', preferInPage: true }, (resp) => {
+        if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+          window.open('https://imigresen-online.imi.gov.my/mdac/main?registerMain', '_blank');
+        }
+      });
+    } catch (_e) {
+      window.open('https://imigresen-online.imi.gov.my/mdac/main?registerMain', '_blank');
+    }
   });
 
   async function init() {

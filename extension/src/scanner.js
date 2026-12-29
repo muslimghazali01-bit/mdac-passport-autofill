@@ -116,6 +116,10 @@
       });
 
       ocrReady = true;
+      if (params.get('pendingPhoto') === '1') {
+        processPendingPhotoFromStorage();
+        return;
+      }
       if (mediaStream) {
         captureBtn.disabled = false;
         setStatus('Sedia — halakan kamera ke kod MRZ pasport', 'ready');
@@ -126,6 +130,37 @@
     } catch (err) {
       console.error('[MDAC Scanner] Failed to initialize offline OCR:', err);
       setStatus('Gagal memuatkan enjin OCR: ' + (err.message || err), 'warn');
+    }
+  }
+
+  async function processPendingPhotoFromStorage() {
+    setStatus('Membaca kod MRZ daripada gambar yang ditangkap...', '');
+    const data = await Presets.storageGet(['mdac_pending_photo_v1']);
+    const pending = data && data.mdac_pending_photo_v1;
+    await Presets.storageSet({ mdac_pending_photo_v1: null });
+    if (!pending || !Array.isArray(pending.images) || pending.images.length === 0) {
+      setStatus('Tiada gambar ditemui — cuba tangkap semula.', 'warn');
+      return;
+    }
+    let best = null;
+    for (const imgDataUrl of pending.images) {
+      try {
+        const { data: ocrRes } = await ocrWorker.recognize(imgDataUrl);
+        const parsed = Parser.parseMRZText((ocrRes && ocrRes.text) || '', {
+          nameOrder: pending.nameOrder || activeNameOrder
+        });
+        if (parsed) {
+          if (!best || parsed.score > best.score) best = parsed;
+          if (parsed.allCriticalValid) break;
+        }
+      } catch (_e) {
+        // try next preprocessed strip
+      }
+    }
+    if (best) {
+      showResultSheet(best);
+    } else {
+      setStatus('Kod MRZ tidak jelas — cuba tangkap gambar lebih dekat pada 2 baris bawah pasport.', 'warn');
     }
   }
 
@@ -594,6 +629,8 @@
 
   // Boot scanner
   loadPresetsDropdown();
-  startCamera();
+  if (params.get('pendingPhoto') !== '1') {
+    startCamera();
+  }
   initOfflineOCR();
 })();

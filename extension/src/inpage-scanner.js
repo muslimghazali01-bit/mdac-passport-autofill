@@ -113,11 +113,31 @@
         const start = Date.now();
         const check = () => {
           if (bridgeReady) return resolve(true);
-          if (bridgeFailed || Date.now() - start > (timeoutMs || 15000)) return resolve(false);
+          if (bridgeFailed || Date.now() - start > (timeoutMs || 8000)) return resolve(false);
           setTimeout(check, 200);
         };
         check();
       });
+    }
+
+    async function fallbackToScannerTabWithImages(images) {
+      await Presets.storageSet({
+        mdac_pending_photo_v1: {
+          timestamp: Date.now(),
+          images,
+          nameOrder: activeNameOrder
+        }
+      });
+      close();
+      try {
+        ext.runtime.sendMessage({ type: 'OPEN_SCANNER', forceTab: true, pendingPhoto: true }, (resp) => {
+          if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+            window.open(ext.runtime.getURL('src/scanner.html?pendingPhoto=1'), '_blank');
+          }
+        });
+      } catch (_e) {
+        window.open(ext.runtime.getURL('src/scanner.html?pendingPhoto=1'), '_blank');
+      }
     }
 
     function recognizeImages(dataUrls, acceptPartial) {
@@ -239,12 +259,6 @@
       clearAutoScan();
       setStatus('Memproses gambar pasport secara offline...', '');
 
-      const okReady = await waitForBridgeReady(15000);
-      if (!okReady) {
-        setStatus('Enjin OCR gagal dimuatkan. Cuba tekan "Tab Penuh" di bawah.', 'warn');
-        return;
-      }
-
       try {
         const imgUrl = URL.createObjectURL(file);
         const img = await new Promise((resolve, reject) => {
@@ -255,25 +269,39 @@
         });
         URL.revokeObjectURL(imgUrl);
 
-        let bestPartial = null;
-        const keepBest = (p) => {
-          if (p && (!bestPartial || p.score > bestPartial.score)) bestPartial = p;
-        };
-
-        // 1) Bottom 45% strip (standard full passport page photo)
+        // Prepare candidate strips up front
         const stripCrop = {
           sx: 0,
           sy: Math.round(img.naturalHeight * 0.55),
           sw: img.naturalWidth,
           sh: Math.max(1, Math.round(img.naturalHeight * 0.45))
         };
+        const fullCrop = { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
+
+        const okReady = await waitForBridgeReady(8000);
+        if (!okReady) {
+          // Iframe bridge blocked on this browser — pass lightweight preprocessed strips to scanner.html
+          Preprocess.cropToCanvas(img, stripCrop, workCanvas, 1200);
+          const stripUrls = makeDualPassDataUrls(workCanvas);
+          Preprocess.cropToCanvas(img, fullCrop, workCanvas, 1200);
+          const fullUrls = makeDualPassDataUrls(workCanvas);
+          setStatus('Membuka enjin OCR offline untuk baca gambar...', '');
+          await fallbackToScannerTabWithImages([...stripUrls, ...fullUrls]);
+          return;
+        }
+
+        let bestPartial = null;
+        const keepBest = (p) => {
+          if (p && (!bestPartial || p.score > bestPartial.score)) bestPartial = p;
+        };
+
+        // 1) Bottom 45% strip (standard full passport page photo)
         Preprocess.cropToCanvas(img, stripCrop, workCanvas, 1250);
         let res = await recognizeImages(makeDualPassDataUrls(workCanvas), true);
         if (res.parsed && res.parsed.allCriticalValid) return showResultSheet(res.parsed);
         keepBest(res.parsed);
 
         // 2) Full image (if user zoomed directly onto the MRZ)
-        const fullCrop = { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
         Preprocess.cropToCanvas(img, fullCrop, workCanvas, 1250);
         res = await recognizeImages(makeDualPassDataUrls(workCanvas), true);
         if (res.parsed && res.parsed.allCriticalValid) return showResultSheet(res.parsed);
@@ -758,5 +786,7 @@
     return { open, close };
   }
 
-  root.MDACInPageScanner = { create: createInPageScanner };
+  const api = { create: createInPageScanner };
+  root.MDACInPageScanner = api;
+  if (typeof window !== 'undefined') window.MDACInPageScanner = api;
 })(typeof self !== 'undefined' ? self : this);

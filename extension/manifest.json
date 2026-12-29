@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "MDAC Passport Auto-Fill",
   "short_name": "MDAC Scan",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Imbas kod MRZ pasport secara offline menggunakan kamera telefon dan auto-isi borang MDAC Jabatan Imigresen Malaysia dengan maklumat lalai anda.",
   "icons": {
     "16": "icons/icon16.png",

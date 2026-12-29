@@ -101,9 +101,12 @@
     return registerTab || mdacTabs[0] || null;
   }
 
-  async function openScannerTab(returnTabId) {
+  async function openScannerTab(returnTabId, pendingPhoto) {
     const baseUrl = ext.runtime.getURL('src/scanner.html');
-    const targetUrl = returnTabId ? `${baseUrl}?returnTabId=${encodeURIComponent(returnTabId)}` : baseUrl;
+    const qs = new URLSearchParams();
+    if (returnTabId) qs.set('returnTabId', String(returnTabId));
+    if (pendingPhoto) qs.set('pendingPhoto', '1');
+    const targetUrl = qs.toString() ? `${baseUrl}?${qs.toString()}` : baseUrl;
 
     // Close any old scanner tabs so camera stream is never locked by a background tab
     const existingScanners = await queryTabs({ url: `${baseUrl}*` });
@@ -129,26 +132,26 @@
 
     if (msg.type === 'OPEN_SCANNER') {
       (async () => {
-        if (msg.preferInPage) {
-          await storageSet({ mdac_open_scanner_on_load: Date.now() });
-          const mdacTab = await findMdacTab(msg.returnTabId || null);
-          if (mdacTab && mdacTab.id) {
-            await updateTab(mdacTab.id, { active: true });
-            const resp = await sendTabMessage(mdacTab.id, { type: 'OPEN_INPAGE_SCANNER' });
-            if (resp && resp.ok) {
-              await storageSet({ mdac_open_scanner_on_load: null });
-              sendResponse({ ok: true, mode: 'inpage' });
-              return;
-            }
-          }
-          // Open MDAC HTTPS page directly instead of chrome-extension:// scanner tab (iOS blocks getUserMedia on extension schemes)
-          await createTab({ url: MDAC_REGISTER_URL, active: true });
-          sendResponse({ ok: true, mode: 'mdac_tab' });
+        if (msg.forceTab) {
+          const returnTabId = msg.returnTabId || (sender && sender.tab ? sender.tab.id : null);
+          await openScannerTab(returnTabId, Boolean(msg.pendingPhoto));
+          sendResponse({ ok: true, mode: 'tab' });
           return;
         }
-        const returnTabId = msg.returnTabId || (sender && sender.tab ? sender.tab.id : null);
-        await openScannerTab(returnTabId);
-        sendResponse({ ok: true, mode: 'tab' });
+        // Default on all platforms (especially Mises iOS): open/focus HTTPS MDAC page so camera runs on HTTPS origin
+        await storageSet({ mdac_open_scanner_on_load: Date.now() });
+        const mdacTab = await findMdacTab(msg.returnTabId || null);
+        if (mdacTab && mdacTab.id) {
+          await updateTab(mdacTab.id, { active: true });
+          const resp = await sendTabMessage(mdacTab.id, { type: 'OPEN_INPAGE_SCANNER' });
+          if (resp && resp.ok) {
+            await storageSet({ mdac_open_scanner_on_load: null });
+            sendResponse({ ok: true, mode: 'inpage' });
+            return;
+          }
+        }
+        await createTab({ url: MDAC_REGISTER_URL, active: true });
+        sendResponse({ ok: true, mode: 'mdac_tab' });
       })().catch((err) => sendResponse({ ok: false, error: String(err) }));
       return true;
     }
