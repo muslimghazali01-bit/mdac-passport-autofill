@@ -144,14 +144,22 @@
     }
 
     try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        },
-        audio: false
-      });
+      const attempts = [
+        { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: 'environment' }, audio: false },
+        { video: true, audio: false }
+      ];
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (e) {
+          lastErr = e;
+          if (e && e.name === 'NotAllowedError') break;
+        }
+      }
+      if (!mediaStream) throw lastErr || new Error('Camera unavailable');
 
       video.srcObject = mediaStream;
       video.setAttribute('playsinline', 'true');
@@ -172,11 +180,10 @@
         scheduleAutoScan();
       }
     } catch (err) {
-      console.error('[MDAC Scanner] Camera error:', err);
+      const detail = err ? `${err.name || 'Error'}: ${err.message || ''}`.trim() : 'Unknown';
+      console.warn('[MDAC Scanner] Camera error:', detail);
       cameraErrorText.textContent =
-        err && err.name === 'NotAllowedError'
-          ? 'Kamera langsung tidak dibenarkan — gunakan butang Kamera iPhone / Foto di bawah.'
-          : 'Gunakan butang Kamera iPhone / Foto di bawah untuk tangkap gambar pasport secara offline.';
+        `Kamera langsung disekat pada tab extension iOS (${detail}). Tekan "Buka Kamera iPhone" atau "Buka Kamera di Laman HTTPS MDAC" di bawah.`;
       cameraError.hidden = false;
       captureBtn.disabled = true;
     }
@@ -446,6 +453,14 @@
     stopCamera();
     window.close();
   });
+
+  const openHttpsMdacBtn = document.getElementById('openHttpsMdacBtn');
+  if (openHttpsMdacBtn) {
+    openHttpsMdacBtn.addEventListener('click', async () => {
+      await Presets.storageSet({ mdac_open_scanner_on_load: Date.now() });
+      window.location.href = 'https://imigresen-online.imi.gov.my/mdac/main?registerMain';
+    });
+  }
 
   retryCamBtn.addEventListener('click', () => startCamera());
   autoScanToggle.addEventListener('change', () => scheduleAutoScan());

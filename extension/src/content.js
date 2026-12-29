@@ -487,16 +487,37 @@
 
   if (!isRegistrationFormPage()) return;
 
+  async function checkAutoOpenScanner() {
+    const data = await Presets.storageGet(['mdac_open_scanner_on_load']);
+    const ts = data && data.mdac_open_scanner_on_load;
+    if (ts && Date.now() - ts < 60 * 1000) {
+      await Presets.storageSet({ mdac_open_scanner_on_load: null });
+      if (typeof window.__MDACOpenInPageScanner === 'function') {
+        window.__MDACOpenInPageScanner();
+      }
+    }
+  }
+
   injectPageBridge();
   injectFloatingToolbar();
   consumePendingScan();
+  checkAutoOpenScanner();
 
   // Mises iOS / WKWebView fallback: re-check pending scan whenever user returns to this tab
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) consumePendingScan();
+    if (!document.hidden) {
+      consumePendingScan();
+      checkAutoOpenScanner();
+    }
   });
-  window.addEventListener('focus', () => consumePendingScan());
-  window.addEventListener('pageshow', () => consumePendingScan());
+  window.addEventListener('focus', () => {
+    consumePendingScan();
+    checkAutoOpenScanner();
+  });
+  window.addEventListener('pageshow', () => {
+    consumePendingScan();
+    checkAutoOpenScanner();
+  });
 
   // React immediately when scanner saves a new scan or background sends direct message
   if (ext.storage && ext.storage.onChanged) {

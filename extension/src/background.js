@@ -130,15 +130,21 @@
     if (msg.type === 'OPEN_SCANNER') {
       (async () => {
         if (msg.preferInPage) {
+          await storageSet({ mdac_open_scanner_on_load: Date.now() });
           const mdacTab = await findMdacTab(msg.returnTabId || null);
           if (mdacTab && mdacTab.id) {
             await updateTab(mdacTab.id, { active: true });
             const resp = await sendTabMessage(mdacTab.id, { type: 'OPEN_INPAGE_SCANNER' });
             if (resp && resp.ok) {
+              await storageSet({ mdac_open_scanner_on_load: null });
               sendResponse({ ok: true, mode: 'inpage' });
               return;
             }
           }
+          // Open MDAC HTTPS page directly instead of chrome-extension:// scanner tab (iOS blocks getUserMedia on extension schemes)
+          await createTab({ url: MDAC_REGISTER_URL, active: true });
+          sendResponse({ ok: true, mode: 'mdac_tab' });
+          return;
         }
         const returnTabId = msg.returnTabId || (sender && sender.tab ? sender.tab.id : null);
         await openScannerTab(returnTabId);

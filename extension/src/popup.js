@@ -53,16 +53,17 @@
     renderSummary(active);
   });
 
-  scanBtn.addEventListener('click', () => {
+  scanBtn.addEventListener('click', async () => {
+    await Presets.storageSet({ mdac_open_scanner_on_load: Date.now() });
     try {
       ext.runtime.sendMessage({ type: 'OPEN_SCANNER', preferInPage: true }, (resp) => {
         if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
-          ext.tabs.create({ url: ext.runtime.getURL('src/scanner.html'), active: true });
+          ext.tabs.create({ url: MDAC_URL, active: true });
         }
         window.close();
       });
     } catch (_e) {
-      ext.tabs.create({ url: ext.runtime.getURL('src/scanner.html'), active: true });
+      ext.tabs.create({ url: MDAC_URL, active: true });
       window.close();
     }
   });

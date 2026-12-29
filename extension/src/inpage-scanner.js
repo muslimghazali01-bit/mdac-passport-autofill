@@ -307,6 +307,31 @@
       }
     }
 
+    async function requestCameraStream() {
+      const attempts = [
+        {
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        },
+        { video: { facingMode: 'environment' }, audio: false },
+        { video: true, audio: false }
+      ];
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+          if (err && err.name === 'NotAllowedError') break;
+        }
+      }
+      throw lastErr || new Error('Camera unavailable');
+    }
+
     async function startCamera() {
       ui.fallbackBox.hidden = true;
       stopCamera();
@@ -320,14 +345,7 @@
       }
 
       try {
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          },
-          audio: false
-        });
+        mediaStream = await requestCameraStream();
 
         ui.video.srcObject = mediaStream;
         ui.video.setAttribute('playsinline', 'true');
@@ -345,9 +363,11 @@
           setStatus('Sedia — halakan kamera ke kod MRZ pasport', 'ready');
           scheduleAutoScan();
         }
-      } catch (_err) {
+      } catch (err) {
+        const errDetail = err ? `${err.name || 'Error'}: ${err.message || ''}`.trim() : 'Tidak dibenarkan';
+        console.warn('[MDAC InPage Scanner] Camera fallback:', errDetail);
         ui.fallbackText.textContent =
-          'Kamera langsung tidak dibenarkan atau sibuk — tekan butang hijau di bawah untuk buka kamera iPhone anda.';
+          `Kamera langsung tidak aktif (${errDetail}). Tekan butang hijau di bawah untuk guna Kamera iPhone terus.`;
         ui.fallbackBox.hidden = false;
         ui.captureBtn.disabled = true;
       }
@@ -712,10 +732,9 @@
       });
     }
 
-    async function open() {
+    function open() {
       mountModal();
       ensureBridge();
-      await loadPresetsDropdown();
       ui.resultSheet.hidden = true;
       ui.manualModal.hidden = true;
       ui.guideBox.classList.remove('locked');
@@ -725,7 +744,9 @@
         bridgeReady ? 'Membuka kamera...' : 'Memuatkan enjin OCR offline...',
         bridgeReady ? 'ready' : ''
       );
-      await startCamera();
+      // Invoke startCamera() synchronously inside the click gesture for iOS WKWebView
+      startCamera();
+      loadPresetsDropdown();
     }
 
     function close() {
