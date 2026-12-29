@@ -1,0 +1,125 @@
+/* Strictly scoped styles for MDAC Passport Auto-Fill floating controls */
+#mdac-autofill-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  z-index: 2147483640;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 10px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.mdac-ext-bar-inner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 7px 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  max-width: 100%;
+}
+
+.mdac-ext-bar-inner[hidden],
+.mdac-ext-fab[hidden] {
+  display: none !important;
+}
+
+.mdac-ext-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 10px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.mdac-ext-btn:active {
+  transform: scale(0.96);
+}
+
+.mdac-ext-btn--primary {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.mdac-ext-btn--secondary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.mdac-ext-btn--ghost {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  padding: 10px 11px;
+}
+
+.mdac-ext-fab {
+  pointer-events: auto;
+  position: fixed;
+  right: 12px;
+  bottom: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+}
+
+.mdac-ext-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%) translateY(16px);
+  z-index: 2147483641;
+  max-width: min(92vw, 440px);
+  padding: 11px 16px;
+  border-radius: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: #ffffff;
+  background: #0f172a;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.mdac-ext-toast--visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.mdac-ext-toast--success {
+  background: #15803d;
+}
+
+.mdac-ext-toast--warn {
+  background: #b45309;
+}
+
+/* Visual cue on Arrival & Departure date fields left for manual user input */
+.mdac-ext-manual-field {
+  border: 2px solid #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25) !important;
+  background-color: #eff6ff !important;
+}

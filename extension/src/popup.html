@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MDAC Passport Auto-Fill</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup">
+    <header class="popup-header">
+      <div>
+        <h1>MDAC Passport Auto-Fill</h1>
+        <span class="pill">100% Offline MRZ</span>
+      </div>
+    </header>
+
+    <div class="section">
+      <label for="popupPresetSelect">Preset Maklumat Lalai Aktif</label>
+      <select id="popupPresetSelect"></select>
+      <div class="preset-summary" id="presetSummary">Memuatkan preset...</div>
+    </div>
+
+    <div class="actions">
+      <button type="button" id="scanBtn" class="btn btn-green">📷 Imbas Pasport (Kamera)</button>
+      <button type="button" id="fillPresetBtn" class="btn btn-blue">⚡ Isi Maklumat Lalai Sahaja</button>
+      <button type="button" id="optionsBtn" class="btn btn-light">⚙️ Tetapkan / Edit Preset Lalai</button>
+      <button type="button" id="openMdacBtn" class="btn btn-outline">🌐 Buka Borang MDAC</button>
+    </div>
+
+    <div class="status" id="popupStatus" hidden></div>
+
+    <footer class="popup-footer">
+      Tarikh Ketibaan &amp; Berlepas diisi manual oleh anda.
+    </footer>
+  </div>
+
+  <script src="presets.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

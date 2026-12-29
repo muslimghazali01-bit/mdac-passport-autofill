@@ -1,0 +1,17 @@
+{
+  "name": "mdac-passport-autofill",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "package": "node scripts/package.js"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "tesseract.js": "^5.1.1",
+    "web-mrz-reader": "^2.0.6"
+  }
+}

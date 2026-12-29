@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tetapan Preset Lalai — MDAC Passport Auto-Fill</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <h1>⚙️ Tetapan Preset Lalai MDAC</h1>
+        <p class="subtitle">Tetapkan maklumat lalai (alamat destinasi, penginapan, emel &amp; telefon) yang akan diisi secara automatik selepas anda imbas pasport.</p>
+      </div>
+    </header>
+
+    <!-- Preset Manager Bar -->
+    <section class="card preset-bar">
+      <div class="preset-bar-row">
+        <div class="field flex-1">
+          <label for="presetSwitcher">Pilih Preset Aktif</label>
+          <select id="presetSwitcher"></select>
+        </div>
+        <button type="button" id="newPresetBtn" class="btn btn-secondary">+ Preset Baru</button>
+        <button type="button" id="deletePresetBtn" class="btn btn-danger" title="Padam preset ini">Padam</button>
+      </div>
+      <div class="field" style="margin-top: 10px;">
+        <label for="presetName">Nama Preset</label>
+        <input type="text" id="presetName" placeholder="Cth: Hotel KL / Rumah Saudara / Lalai Utama" maxlength="40" />
+      </div>
+    </section>
+
+    <form id="presetForm">
+      <!-- Card 1: Passport mapping -->
+      <section class="card">
+        <h2>1. Pemetaan Butiran Pasport</h2>
+        <p class="card-desc">Nama, No. Pasport, Tarikh Lahir, Tarikh Luput, Warganegara &amp; Jantina diambil terus daripada imbasan MRZ pasport.</p>
+
+        <div class="field">
+          <label for="nameOrder">Susunan Nama Penuh</label>
+          <select id="nameOrder">
+            <option value="surname_first">Nama Keluarga dahulu (SURNAME GIVEN — piawai pasport)</option>
+            <option value="given_first">Nama Diberi dahulu (GIVEN SURNAME)</option>
+          </select>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="pobFollowNationality" checked />
+          <span><strong>Tempat Lahir (Place of Birth)</strong> ikut Warganegara daripada pasport secara automatik</span>
+        </label>
+
+        <div class="field" id="customPobWrap" hidden>
+          <label for="pob">Tempat Lahir Lalai (Kod Negara 3 Huruf)</label>
+          <input type="text" id="pob" list="countryCodesList" maxlength="3" placeholder="Cth: IDN, SGP, THA, IND" />
+        </div>
+      </section>
+
+      <!-- Card 2: Contact info -->
+      <section class="card">
+        <h2>2. Maklumat Hubungan Lalai</h2>
+
+        <div class="field">
+          <label for="email">Alamat Emel (auto-isi Email &amp; Confirm Email)</label>
+          <input type="email" id="email" maxlength="100" placeholder="cth: nama@contoh.com" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="regionSelect">Kod Negara / Wilayah Telefon</label>
+            <select id="regionSelect"></select>
+          </div>
+          <div class="field">
+            <label for="mobile">No. Telefon Bimbit</label>
+            <input type="tel" id="mobile" maxlength="12" placeholder="cth: 123456789" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Card 3: Traveling & Accommodation -->
+      <section class="card">
+        <h2>3. Maklumat Perjalanan &amp; Penginapan Lalai</h2>
+
+        <div class="callout-blue">
+          ℹ️ <strong>Tarikh Ketibaan (Date of Arrival)</strong> dan <strong>Tarikh Berlepas (Date of Departure)</strong> sengaja <strong>tidak</strong> ditetapkan di sini — anda akan isi sendiri di laman MDAC mengikut tarikh perjalanan.
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="trvlMode">Mod Perjalanan (Mode of Travel)</label>
+            <select id="trvlMode"></select>
+          </div>
+          <div class="field">
+            <label for="embark">Negara Berlepas Terakhir (Kod 3 Huruf)</label>
+            <input type="text" id="embark" list="countryCodesList" maxlength="3" placeholder="Cth: IDN, SGP, THA" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="vesselNm">No. Penerbangan / Kapal / Kenderaan</label>
+            <input type="text" id="vesselNm" maxlength="30" placeholder="Cth: AK512 atau BUS atau CAR" />
+          </div>
+          <div class="field">
+            <label for="accommodationStay">Jenis Penginapan (Accommodation of Stay)</label>
+            <select id="accommodationStay"></select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="accommodationAddress1">Alamat di Malaysia (Baris 1 — huruf &amp; nombor sahaja)</label>
+          <input type="text" id="accommodationAddress1" maxlength="100" placeholder="Cth: NO 12 JALAN BUKIT BINTANG" />
+          <div class="sanitize-hint" id="addr1Hint" hidden></div>
+        </div>
+
+        <div class="field">
+          <label for="accommodationAddress2">Alamat di Malaysia (Baris 2 — pilihan)</label>
+          <input type="text" id="accommodationAddress2" maxlength="100" placeholder="Cth: TAMAN SEJAHTERA" />
+          <div class="sanitize-hint" id="addr2Hint" hidden></div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="accommodationState">Negeri (State)</label>
+            <select id="accommodationState"></select>
+          </div>
+          <div class="field">
+            <label for="accommodationCity">Bandar (City)</label>
+            <input type="text" id="accommodationCity" placeholder="Cth: KUALA LUMPUR / JOHOR BAHRU" />
+          </div>
+          <div class="field">
+            <label for="accommodationPostcode">Poskod (5 Digit, pilihan)</label>
+            <input type="text" id="accommodationPostcode" maxlength="5" placeholder="Cth: 55100" />
+          </div>
+        </div>
+        <p class="field-help">Tip: Bandar akan dipadankan secara automatik daripada senarai bandar MDAC sebaik sahaja Negeri dipilih. Jika Poskod dibiarkan kosong, laman MDAC akan isi poskod automatik mengikut Bandar.</p>
+      </section>
+
+      <div class="save-bar">
+        <div id="saveStatus" class="save-status" aria-live="polite"></div>
+        <div class="save-actions">
+          <button type="button" id="openScannerBtn" class="btn btn-secondary">📷 Buka Pengimbas</button>
+          <button type="submit" class="btn btn-primary">💾 Simpan Tetapan</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <datalist id="countryCodesList"></datalist>
+
+  <script src="presets.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

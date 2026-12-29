@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Imbas Pasport — MDAC Auto-Fill</title>
+  <link rel="stylesheet" href="scanner.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-title">
+        <span class="badge-offline">OFFLINE</span>
+        <h1>Imbas MRZ Pasport</h1>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="torchBtn" class="icon-btn" title="Lampu Suluh" hidden>🔦</button>
+        <button type="button" id="closeBtn" class="icon-btn" title="Tutup">✕</button>
+      </div>
+    </header>
+
+    <main class="stage" id="cameraStage">
+      <video id="video" autoplay muted playsinline></video>
+
+      <!-- Darkened mask & MRZ alignment frame -->
+      <div class="overlay" aria-hidden="true">
+        <div class="mask-top">
+          <div class="hint-pill" id="guideHint">
+            Selarikan 2 baris kod <code>P&lt;...</code> di bawah pasport dalam kotak hijau
+          </div>
+        </div>
+        <div class="mask-mid">
+          <div class="mask-side"></div>
+          <div class="guide-box" id="guideBox">
+            <span class="corner tl"></span>
+            <span class="corner tr"></span>
+            <span class="corner bl"></span>
+            <span class="corner br"></span>
+            <div class="scanline" id="scanline"></div>
+            <div class="mrz-sample">P&lt;MYSNAMA&lt;&lt;PENUH&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</div>
+          </div>
+          <div class="mask-side"></div>
+        </div>
+        <div class="mask-bottom">
+          <div class="status-pill" id="statusPill">Memuatkan enjin OCR offline...</div>
+        </div>
+      </div>
+
+      <div class="camera-error" id="cameraError" hidden>
+        <p id="cameraErrorText">Kamera tidak dapat diakses.</p>
+        <p class="camera-error-sub">Pastikan kebenaran kamera dibenarkan untuk pelayar ini, atau pilih gambar pasport dari galeri.</p>
+        <button type="button" id="retryCamBtn" class="btn btn-primary">Cuba Buka Kamera Semula</button>
+      </div>
+    </main>
+
+    <footer class="controls" id="cameraControls">
+      <div class="controls-row">
+        <label class="toggle-chip">
+          <input type="checkbox" id="autoScanToggle" checked />
+          <span>Auto-Imbas</span>
+        </label>
+        <button type="button" id="captureBtn" class="btn btn-capture" disabled>
+          📸 Imbas Sekarang
+        </button>
+      </div>
+      <div class="controls-row controls-row--sub">
+        <label class="btn btn-ghost file-btn">
+          🖼️ Pilih Gambar
+          <input type="file" id="fileInput" accept="image/*" hidden />
+        </label>
+        <button type="button" id="manualMrzBtn" class="btn btn-ghost">
+          ⌨️ Tampal Kod MRZ
+        </button>
+        <button type="button" id="openOptionsBtn" class="btn btn-ghost">
+          ⚙️ Preset
+        </button>
+      </div>
+    </footer>
+
+    <!-- Review & Confirmation Sheet -->
+    <section class="sheet" id="resultSheet" hidden>
+      <div class="sheet-header">
+        <div>
+          <h2>Butiran Pasport Dikesan</h2>
+          <div id="verifyBadge" class="verify-badge verify-badge--ok">✅ Sahih ICAO 9303</div>
+        </div>
+        <button type="button" id="rescanTopBtn" class="icon-btn icon-btn--light" title="Imbas Semula">🔄</button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="field">
+          <label for="resName">Nama Penuh (Name)</label>
+          <input type="text" id="resName" maxlength="60" autocomplete="off" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="resPassNo">No. Pasport</label>
+            <input type="text" id="resPassNo" maxlength="12" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="resNationality">Warganegara (ISO-3)</label>
+            <input type="text" id="resNationality" maxlength="3" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="resDob">Tarikh Lahir (DD/MM/YYYY)</label>
+            <input type="text" id="resDob" placeholder="DD/MM/YYYY" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="resExpiry">Tarikh Luput (DD/MM/YYYY)</label>
+            <input type="text" id="resExpiry" placeholder="DD/MM/YYYY" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="resSex">Jantina</label>
+            <select id="resSex">
+              <option value="">-- Pilih --</option>
+              <option value="1">MALE</option>
+              <option value="2">FEMALE</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="presetSelect">Preset Lalai</label>
+            <select id="presetSelect"></select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="includePresetCheck" checked />
+          <span>Auto-isi sekali maklumat lalai (Emel, Telefon, Penginapan &amp; Alamat)</span>
+        </label>
+
+        <div class="info-note">
+          ℹ️ <strong>Tarikh Ketibaan</strong> &amp; <strong>Tarikh Berlepas</strong> dibiarkan kosong untuk anda isi sendiri di borang MDAC.
+        </div>
+
+        <details class="raw-mrz-box">
+          <summary>Lihat teks MRZ mentah</summary>
+          <pre id="rawMrzPre"></pre>
+        </details>
+      </div>
+
+      <div class="sheet-footer">
+        <button type="button" id="rescanBtn" class="btn btn-secondary">🔄 Imbas Semula</button>
+        <button type="button" id="applyBtn" class="btn btn-success">✅ Auto-Isi MDAC</button>
+      </div>
+    </section>
+
+    <!-- Manual MRZ Paste Modal (helpful for testing or damaged camera) -->
+    <div class="modal-backdrop" id="manualModal" hidden>
+      <div class="modal-card">
+        <h3>Tampal 2 Baris Kod MRZ</h3>
+        <p class="modal-desc">Masukkan 2 baris teks MRZ 44 aksara dari bahagian bawah pasport:</p>
+        <textarea id="manualMrzInput" rows="3" spellcheck="false" placeholder="P<IDNRAHMAN<<BUDI<<<<<<<<<<<<<<<<<<<<<<<<<<<&#10;C123456784IDN9005152M3008207<<<<<<<<<<<<<<02"></textarea>
+        <div class="modal-error" id="manualMrzError" hidden></div>
+        <div class="modal-actions">
+          <button type="button" id="manualCancelBtn" class="btn btn-secondary">Batal</button>
+          <button type="button" id="manualParseBtn" class="btn btn-success">Hurai MRZ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local 100% offline scripts -->
+  <script src="../vendor/tesseract/tesseract.min.js"></script>
+  <script src="mrz-parser.js"></script>
+  <script src="image-preprocess.js"></script>
+  <script src="presets.js"></script>
+  <script src="scanner.js"></script>
+</body>
+</html>

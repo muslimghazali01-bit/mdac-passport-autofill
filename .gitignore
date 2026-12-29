@@ -1,0 +1,4 @@
+node_modules/
+dist/_tmp_*/
+tests/_*.png
+.DS_Store
