@@ -55,7 +55,7 @@
 
   scanBtn.addEventListener('click', () => {
     try {
-      ext.runtime.sendMessage({ type: 'OPEN_SCANNER' }, (resp) => {
+      ext.runtime.sendMessage({ type: 'OPEN_SCANNER', preferInPage: true }, (resp) => {
         if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
           ext.tabs.create({ url: ext.runtime.getURL('src/scanner.html'), active: true });
         }

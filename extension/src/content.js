@@ -421,23 +421,7 @@
     const inner = bar.querySelector('.mdac-ext-bar-inner');
     const fab = bar.querySelector('#mdac-ext-fab');
 
-    bar.querySelector('#mdac-ext-scan-btn').addEventListener('click', () => {
-      try {
-        ext.runtime.sendMessage({ type: 'OPEN_SCANNER' }, (resp) => {
-          if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
-            window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
-          }
-        });
-      } catch (_err) {
-        window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
-      }
-    });
-
-    bar.querySelector('#mdac-ext-preset-btn').addEventListener('click', async () => {
-      await fillMDACForm({ passport: null, includePreset: true });
-    });
-
-    bar.querySelector('#mdac-ext-options-btn').addEventListener('click', () => {
+    function openOptionsPage() {
       try {
         ext.runtime.sendMessage({ type: 'OPEN_OPTIONS' }, (resp) => {
           if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
@@ -447,7 +431,45 @@
       } catch (_err) {
         window.open(ext.runtime.getURL('src/options.html'), '_blank');
       }
+    }
+
+    const inPageScanner = window.MDACInPageScanner
+      ? window.MDACInPageScanner.create({
+          Presets,
+          Parser: window.MRZParser,
+          Preprocess: window.MRZPreprocess,
+          onApply: async (payload) => {
+            await fillMDACForm(payload);
+          },
+          onOpenOptions: openOptionsPage
+        })
+      : null;
+
+    window.__MDACOpenInPageScanner = () => {
+      if (inPageScanner) {
+        inPageScanner.open();
+      } else {
+        try {
+          ext.runtime.sendMessage({ type: 'OPEN_SCANNER' }, (resp) => {
+            if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+              window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
+            }
+          });
+        } catch (_err) {
+          window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
+        }
+      }
+    };
+
+    bar.querySelector('#mdac-ext-scan-btn').addEventListener('click', () => {
+      window.__MDACOpenInPageScanner();
     });
+
+    bar.querySelector('#mdac-ext-preset-btn').addEventListener('click', async () => {
+      await fillMDACForm({ passport: null, includePreset: true });
+    });
+
+    bar.querySelector('#mdac-ext-options-btn').addEventListener('click', openOptionsPage);
 
     bar.querySelector('#mdac-ext-toggle-btn').addEventListener('click', () => {
       inner.hidden = true;
@@ -487,7 +509,17 @@
 
   if (ext.runtime && ext.runtime.onMessage) {
     ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-      if (!msg || msg.type !== 'FILL_MDAC_FORM') return false;
+      if (!msg) return false;
+      if (msg.type === 'OPEN_INPAGE_SCANNER') {
+        if (typeof window.__MDACOpenInPageScanner === 'function') {
+          window.__MDACOpenInPageScanner();
+          sendResponse({ ok: true });
+        } else {
+          sendResponse({ ok: false });
+        }
+        return false;
+      }
+      if (msg.type !== 'FILL_MDAC_FORM') return false;
       const payload = msg.payload || {};
       if (payload.scanId && appliedScanIds.has(payload.scanId)) {
         sendResponse({ ok: true, skipped: true });

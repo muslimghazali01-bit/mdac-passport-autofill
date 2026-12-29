@@ -128,10 +128,22 @@
     if (!msg || !msg.type) return false;
 
     if (msg.type === 'OPEN_SCANNER') {
-      const returnTabId = msg.returnTabId || (sender && sender.tab ? sender.tab.id : null);
-      openScannerTab(returnTabId)
-        .then(() => sendResponse({ ok: true }))
-        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      (async () => {
+        if (msg.preferInPage) {
+          const mdacTab = await findMdacTab(msg.returnTabId || null);
+          if (mdacTab && mdacTab.id) {
+            await updateTab(mdacTab.id, { active: true });
+            const resp = await sendTabMessage(mdacTab.id, { type: 'OPEN_INPAGE_SCANNER' });
+            if (resp && resp.ok) {
+              sendResponse({ ok: true, mode: 'inpage' });
+              return;
+            }
+          }
+        }
+        const returnTabId = msg.returnTabId || (sender && sender.tab ? sender.tab.id : null);
+        await openScannerTab(returnTabId);
+        sendResponse({ ok: true, mode: 'tab' });
+      })().catch((err) => sendResponse({ ok: false, error: String(err) }));
       return true;
     }
 

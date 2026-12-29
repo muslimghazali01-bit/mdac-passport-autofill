@@ -288,6 +288,22 @@ html, body {
 
 .saved-banner[hidden] { display: none; }
 
+.real-file-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.real-file-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.001;
+  cursor: pointer;
+  z-index: 2;
+  font-size: 64px;
+}
+
 .camera-error-sub {
   font-size: 13px;
   color: #94a3b8;
