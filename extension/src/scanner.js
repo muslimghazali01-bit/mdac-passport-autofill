@@ -1,6 +1,7 @@
 /**
- * 100% Offline Passport MRZ Camera Scanner Controller.
+ * 100% Offline Passport MRZ Camera Scanner Controller (Android & iOS Mises compatible).
  * Uses local bundled Tesseract.js + mrz.traineddata.gz (zero network requests).
+ * Supports both live WebRTC camera and native iPhone camera photo capture (capture="environment").
  */
 (function () {
   'use strict';
@@ -28,12 +29,15 @@
   const retryCamBtn = document.getElementById('retryCamBtn');
   const autoScanToggle = document.getElementById('autoScanToggle');
   const captureBtn = document.getElementById('captureBtn');
+  const nativeCamInput = document.getElementById('nativeCamInput');
+  const quickCamInput = document.getElementById('quickCamInput');
   const fileInput = document.getElementById('fileInput');
   const manualMrzBtn = document.getElementById('manualMrzBtn');
   const openOptionsBtn = document.getElementById('openOptionsBtn');
 
   // Result sheet elements
   const resultSheet = document.getElementById('resultSheet');
+  const savedBanner = document.getElementById('savedBanner');
   const verifyBadge = document.getElementById('verifyBadge');
   const resName = document.getElementById('resName');
   const resPassNo = document.getElementById('resPassNo');
@@ -58,6 +62,7 @@
   // Offscreen canvases reused across frames
   const workCanvas = document.createElement('canvas');
   const binCanvas = document.createElement('canvas');
+  const rotCanvas = document.createElement('canvas');
 
   let mediaStream = null;
   let videoTrack = null;
@@ -111,9 +116,13 @@
       });
 
       ocrReady = true;
-      captureBtn.disabled = false;
-      setStatus('Sedia — halakan kamera ke kod MRZ pasport', 'ready');
-      scheduleAutoScan();
+      if (mediaStream) {
+        captureBtn.disabled = false;
+        setStatus('Sedia — halakan kamera ke kod MRZ pasport', 'ready');
+        scheduleAutoScan();
+      } else {
+        setStatus('Enjin OCR siap — guna butang Kamera iPhone / Galeri', 'ready');
+      }
     } catch (err) {
       console.error('[MDAC Scanner] Failed to initialize offline OCR:', err);
       setStatus('Gagal memuatkan enjin OCR: ' + (err.message || err), 'warn');
@@ -123,6 +132,16 @@
   async function startCamera() {
     cameraError.hidden = true;
     stopCamera();
+
+    // iOS WKWebView extension pages may not expose navigator.mediaDevices.getUserMedia;
+    // gracefully switch to native iPhone camera capture mode instead of showing an error.
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      cameraErrorText.textContent =
+        'Pelayar iPhone menggunakan mod kamera foto natif. Tekan butang hijau di bawah untuk tangkap gambar pasport.';
+      cameraError.hidden = false;
+      captureBtn.disabled = true;
+      return;
+    }
 
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -135,6 +154,8 @@
       });
 
       video.srcObject = mediaStream;
+      video.setAttribute('playsinline', 'true');
+      video.setAttribute('webkit-playsinline', 'true');
       await video.play();
 
       videoTrack = mediaStream.getVideoTracks()[0] || null;
@@ -146,6 +167,7 @@
       }
 
       if (ocrReady) {
+        captureBtn.disabled = false;
         setStatus('Sedia — halakan kamera ke kod MRZ pasport', 'ready');
         scheduleAutoScan();
       }
@@ -153,9 +175,10 @@
       console.error('[MDAC Scanner] Camera error:', err);
       cameraErrorText.textContent =
         err && err.name === 'NotAllowedError'
-          ? 'Kebenaran kamera ditolak oleh pelayar.'
-          : 'Kamera tidak dapat dibuka (' + (err.message || err.name) + ').';
+          ? 'Kamera langsung tidak dibenarkan — gunakan butang Kamera iPhone / Foto di bawah.'
+          : 'Gunakan butang Kamera iPhone / Foto di bawah untuk tangkap gambar pasport secara offline.';
       cameraError.hidden = false;
+      captureBtn.disabled = true;
     }
   }
 
@@ -210,18 +233,16 @@
    * Pass 2: Bradley adaptive threshold (rescues glare/shadows on glossy passport laminate)
    */
   async function runDualPassOnCanvas(grayCanvas, acceptPartial) {
-    // Pass 1
     Preprocess.enhanceGrayscale(grayCanvas);
     const text1 = await recognizeCanvas(grayCanvas);
-    let parsed1 = Parser.parseMRZText(text1, { nameOrder: activeNameOrder });
+    const parsed1 = Parser.parseMRZText(text1, { nameOrder: activeNameOrder });
     if (parsed1 && parsed1.allCriticalValid) {
       return parsed1;
     }
 
-    // Pass 2 (adaptive threshold)
     Preprocess.adaptiveThreshold(grayCanvas, binCanvas, 0.14, 0.11);
     const text2 = await recognizeCanvas(binCanvas);
-    let parsed2 = Parser.parseMRZText(text2, { nameOrder: activeNameOrder });
+    const parsed2 = Parser.parseMRZText(text2, { nameOrder: activeNameOrder });
     if (parsed2 && parsed2.allCriticalValid) {
       return parsed2;
     }
@@ -269,14 +290,31 @@
       }
     } finally {
       isScanningFrame = false;
-      if (ocrReady) captureBtn.disabled = false;
+      if (ocrReady && mediaStream) captureBtn.disabled = false;
     }
   }
 
+  /**
+   * Process a photo from iPhone native camera or phone gallery (100% offline).
+   * Tries bottom MRZ strip first, then full image, then 90°/270° rotated orientations.
+   */
   async function scanUploadedImage(file) {
-    if (!file || !ocrReady) return;
+    if (!file) return;
     clearAutoScan();
-    setStatus('Memproses gambar dari galeri...', '');
+
+    // Wait briefly if OCR worker is still finishing startup (typical on first iPhone launch)
+    if (!ocrReady) {
+      setStatus('Menunggu enjin OCR offline selesai dimuatkan...', '');
+      for (let i = 0; i < 40 && !ocrReady; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+    if (!ocrReady) {
+      setStatus('Enjin OCR belum sedia. Sila cuba sebentar lagi.', 'warn');
+      return;
+    }
+
+    setStatus('Memproses gambar pasport secara offline...', '');
 
     try {
       const imgUrl = URL.createObjectURL(file);
@@ -288,31 +326,55 @@
       });
       URL.revokeObjectURL(imgUrl);
 
-      // 1) Try bottom 42% strip first (typical full-page passport photo)
+      let bestPartial = null;
+      const keepBest = (p) => {
+        if (p && (!bestPartial || p.score > bestPartial.score)) bestPartial = p;
+      };
+
+      // 1) Bottom 44% strip (most passport photos have MRZ at bottom)
       const stripCrop = {
         sx: 0,
-        sy: Math.round(img.naturalHeight * 0.58),
+        sy: Math.round(img.naturalHeight * 0.56),
         sw: img.naturalWidth,
-        sh: Math.max(1, Math.round(img.naturalHeight * 0.42))
+        sh: Math.max(1, Math.round(img.naturalHeight * 0.44))
       };
       Preprocess.cropToCanvas(img, stripCrop, workCanvas, 1250);
-      let parsed = await runDualPassOnCanvas(workCanvas, false);
+      let parsed = await runDualPassOnCanvas(workCanvas, true);
+      if (parsed && parsed.allCriticalValid) return showResultSheet(parsed);
+      keepBest(parsed);
 
-      // 2) Fallback: full image (in case user already cropped directly to the MRZ)
-      if (!parsed) {
-        const fullCrop = { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
+      // 2) Full image (if user already zoomed closely onto the MRZ)
+      const fullCrop = { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
+      Preprocess.cropToCanvas(img, fullCrop, workCanvas, 1250);
+      parsed = await runDualPassOnCanvas(workCanvas, true);
+      if (parsed && parsed.allCriticalValid) return showResultSheet(parsed);
+      keepBest(parsed);
+
+      // 3) Sideways iPhone photo fallback (90° & 270° rotation)
+      for (const deg of [90, 270]) {
         Preprocess.cropToCanvas(img, fullCrop, workCanvas, 1250);
+        Preprocess.rotateCanvas(workCanvas, deg, rotCanvas);
+        // Check bottom 48% of rotated image
+        const rStrip = {
+          sx: 0,
+          sy: Math.round(rotCanvas.height * 0.52),
+          sw: rotCanvas.width,
+          sh: Math.max(1, Math.round(rotCanvas.height * 0.48))
+        };
+        Preprocess.cropToCanvas(rotCanvas, rStrip, workCanvas, 1250);
         parsed = await runDualPassOnCanvas(workCanvas, true);
+        if (parsed && parsed.allCriticalValid) return showResultSheet(parsed);
+        keepBest(parsed);
       }
 
-      if (parsed) {
-        showResultSheet(parsed);
+      if (bestPartial) {
+        showResultSheet(bestPartial);
       } else {
-        setStatus('Kod MRZ tidak ditemui dalam gambar ini. Cuba gambar lebih jelas.', 'warn');
+        setStatus('Kod MRZ tidak ditemui. Cuba tangkap gambar lebih dekat & melintang pada 2 baris bawah pasport.', 'warn');
         scheduleAutoScan();
       }
     } catch (err) {
-      console.error('[MDAC Scanner] Gallery image error:', err);
+      console.error('[MDAC Scanner] Photo scan error:', err);
       setStatus('Gagal membaca gambar: ' + (err.message || err), 'warn');
       scheduleAutoScan();
     }
@@ -321,6 +383,7 @@
   function showResultSheet(parsed) {
     clearAutoScan();
     scanline.classList.add('paused');
+    savedBanner.hidden = true;
 
     resName.value = parsed.name || '';
     resPassNo.value = parsed.passportNo || '';
@@ -349,9 +412,21 @@
 
   function hideResultSheet() {
     resultSheet.hidden = true;
+    savedBanner.hidden = true;
     guideBox.classList.remove('locked');
-    setStatus('Sedia — halakan kamera ke kod MRZ pasport', 'ready');
+    setStatus(
+      mediaStream
+        ? 'Sedia — halakan kamera ke kod MRZ pasport'
+        : 'Enjin OCR siap — guna butang Kamera iPhone / Galeri',
+      'ready'
+    );
     scheduleAutoScan();
+  }
+
+  function handleFileSelected(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) scanUploadedImage(file);
   }
 
   // Event listeners
@@ -373,23 +448,23 @@
   });
 
   retryCamBtn.addEventListener('click', () => startCamera());
+  autoScanToggle.addEventListener('change', () => scheduleAutoScan());
+  captureBtn.addEventListener('click', () => scanCurrentVideoFrame(true));
 
-  autoScanToggle.addEventListener('change', () => {
-    scheduleAutoScan();
-  });
-
-  captureBtn.addEventListener('click', () => {
-    scanCurrentVideoFrame(true);
-  });
-
-  fileInput.addEventListener('change', (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (file) scanUploadedImage(file);
-  });
+  nativeCamInput.addEventListener('change', handleFileSelected);
+  quickCamInput.addEventListener('change', handleFileSelected);
+  fileInput.addEventListener('change', handleFileSelected);
 
   openOptionsBtn.addEventListener('click', () => {
-    ext.runtime.sendMessage({ type: 'OPEN_OPTIONS' });
+    try {
+      ext.runtime.sendMessage({ type: 'OPEN_OPTIONS' }, () => {
+        if (ext.runtime && ext.runtime.lastError) {
+          window.open(ext.runtime.getURL('src/options.html'), '_blank');
+        }
+      });
+    } catch (_e) {
+      window.open(ext.runtime.getURL('src/options.html'), '_blank');
+    }
   });
 
   rescanTopBtn.addEventListener('click', hideResultSheet);
@@ -415,26 +490,54 @@
       await Presets.savePresetsState(state.presets, chosenPresetId);
     }
 
+    // Write directly to chrome.storage.local FIRST so Mises iOS always receives
+    // the scan immediately when returning to the MDAC tab even if background messaging sleeps.
+    const scanPayload = {
+      scanId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      timestamp: Date.now(),
+      passport: passportPayload,
+      presetId: chosenPresetId,
+      includePreset: includePresetCheck.checked
+    };
+
+    await Presets.storageSet({
+      [Presets.STORAGE_KEYS.PENDING_SCAN]: scanPayload,
+      [Presets.STORAGE_KEYS.LAST_SCAN]: scanPayload
+    });
+
     stopCamera();
     if (ocrWorker) {
       ocrWorker.terminate().catch(() => {});
       ocrWorker = null;
     }
 
-    ext.runtime.sendMessage(
-      {
-        type: 'APPLY_SCAN_TO_MDAC',
-        passport: passportPayload,
-        presetId: chosenPresetId,
-        includePreset: includePresetCheck.checked,
-        returnTabId
-      },
-      () => {
-        // Background script switches tab & closes scanner tab
-        applyBtn.disabled = false;
-        applyBtn.textContent = '✅ Auto-Isi MDAC';
-      }
-    );
+    try {
+      ext.runtime.sendMessage(
+        {
+          type: 'APPLY_SCAN_TO_MDAC',
+          scanPayload,
+          passport: passportPayload,
+          presetId: chosenPresetId,
+          includePreset: includePresetCheck.checked,
+          returnTabId
+        },
+        () => {
+          void (ext.runtime && ext.runtime.lastError);
+        }
+      );
+    } catch (_err) {
+      // fallback handled below
+    }
+
+    // If iOS does not auto-close this tab, reveal a clear instruction banner
+    setTimeout(() => {
+      savedBanner.hidden = false;
+      applyBtn.disabled = false;
+      applyBtn.textContent = '🌐 Buka Borang MDAC';
+      applyBtn.onclick = () => {
+        window.location.href = 'https://imigresen-online.imi.gov.my/mdac/main?registerMain';
+      };
+    }, 900);
   });
 
   // Manual MRZ paste modal

@@ -250,11 +250,54 @@ html, body {
 
 .camera-error[hidden] { display: none; }
 
+.ios-cam-icon {
+  font-size: 44px;
+  line-height: 1;
+}
+
+.ios-cam-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.ios-big-btn {
+  width: 100%;
+  max-width: 320px;
+  padding: 14px 16px;
+  font-size: 15px;
+  margin-top: 6px;
+}
+
+.ios-retry-btn {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 320px;
+  padding: 10px 14px;
+}
+
+.saved-banner {
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #166534;
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.saved-banner[hidden] { display: none; }
+
 .camera-error-sub {
   font-size: 13px;
   color: #94a3b8;
   max-width: 320px;
   line-height: 1.45;
+}
+
+.camera-error-sub code {
+  color: #4ade80;
+  font-weight: 700;
 }
 
 .controls {

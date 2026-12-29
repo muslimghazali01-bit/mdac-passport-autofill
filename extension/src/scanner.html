@@ -20,7 +20,7 @@
     </header>
 
     <main class="stage" id="cameraStage">
-      <video id="video" autoplay muted playsinline></video>
+      <video id="video" autoplay muted playsinline webkit-playsinline="true"></video>
 
       <!-- Darkened mask & MRZ alignment frame -->
       <div class="overlay" aria-hidden="true">
@@ -47,9 +47,15 @@
       </div>
 
       <div class="camera-error" id="cameraError" hidden>
-        <p id="cameraErrorText">Kamera tidak dapat diakses.</p>
-        <p class="camera-error-sub">Pastikan kebenaran kamera dibenarkan untuk pelayar ini, atau pilih gambar pasport dari galeri.</p>
-        <button type="button" id="retryCamBtn" class="btn btn-primary">Cuba Buka Kamera Semula</button>
+        <div class="ios-cam-icon">📷</div>
+        <h2 class="ios-cam-title" id="cameraErrorTitle">Mod Kamera iPhone / Foto</h2>
+        <p id="cameraErrorText">Tangkap gambar pasport terus menggunakan kamera iPhone anda — diproses 100% offline.</p>
+        <p class="camera-error-sub">Pastikan 2 baris kod <code>P&lt;...</code> di bahagian bawah pasport kelihatan jelas dan tidak silau.</p>
+        <label class="btn btn-capture ios-big-btn" id="iosCameraBtnWrap">
+          📸 Buka Kamera iPhone (Tangkap Pasport)
+          <input type="file" id="nativeCamInput" accept="image/*" capture="environment" hidden />
+        </label>
+        <button type="button" id="retryCamBtn" class="btn btn-ghost ios-retry-btn">Cuba Kamera Langsung Semula</button>
       </div>
     </main>
 
@@ -65,11 +71,15 @@
       </div>
       <div class="controls-row controls-row--sub">
         <label class="btn btn-ghost file-btn">
-          🖼️ Pilih Gambar
+          📷 Foto Kamera
+          <input type="file" id="quickCamInput" accept="image/*" capture="environment" hidden />
+        </label>
+        <label class="btn btn-ghost file-btn">
+          🖼️ Galeri
           <input type="file" id="fileInput" accept="image/*" hidden />
         </label>
         <button type="button" id="manualMrzBtn" class="btn btn-ghost">
-          ⌨️ Tampal Kod MRZ
+          ⌨️ Kod MRZ
         </button>
         <button type="button" id="openOptionsBtn" class="btn btn-ghost">
           ⚙️ Preset
@@ -88,6 +98,10 @@
       </div>
 
       <div class="sheet-body">
+        <div class="saved-banner" id="savedBanner" hidden>
+          ✅ Data pasport disimpan! Jika tab ini tidak tutup sendiri di iPhone, tukar kembali ke tab <strong>Borang MDAC</strong> — borang akan terisi secara automatik.
+        </div>
+
         <div class="field">
           <label for="resName">Nama Penuh (Name)</label>
           <input type="text" id="resName" maxlength="60" autocomplete="off" />

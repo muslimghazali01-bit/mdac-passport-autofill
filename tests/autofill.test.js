@@ -202,12 +202,15 @@ test('content.js auto-fills scanned passport + preset fields, waits for City AJA
       disconnect() { mutationCallback = null; }
     },
     document: {
+      hidden: false,
       head: { appendChild() {} },
       documentElement: { appendChild() {} },
       body: { appendChild(el) { if (el.id) elements.set(el.id, el); } },
       getElementById: (id) => elements.get(id) || null,
-      createElement: (tag) => createMockElement(tag)
+      createElement: (tag) => createMockElement(tag),
+      addEventListener() {}
     },
+    addEventListener() {},
     chrome: {
       runtime: {
         getURL: (p) => `chrome-extension://test/${p}`,

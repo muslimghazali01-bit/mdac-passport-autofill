@@ -1,4 +1,5 @@
 node_modules/
+.keys/
 dist/_tmp_*/
 tests/_*.png
 .DS_Store

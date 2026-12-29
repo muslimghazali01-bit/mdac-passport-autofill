@@ -144,7 +144,7 @@
 
     if (msg.type === 'APPLY_SCAN_TO_MDAC') {
       (async () => {
-        const scanPayload = {
+        const scanPayload = msg.scanPayload || {
           scanId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           timestamp: Date.now(),
           passport: msg.passport || null,

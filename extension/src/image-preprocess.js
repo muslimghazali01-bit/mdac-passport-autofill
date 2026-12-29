@@ -160,10 +160,31 @@
     return outCanvas;
   }
 
+  /**
+   * Rotate a canvas by 90, 180, or 270 degrees clockwise (helps when iPhone photos
+   * are captured vertically or sideways relative to the passport MRZ orientation).
+   */
+  function rotateCanvas(sourceCanvas, degrees, outCanvas) {
+    const rad = ((degrees % 360) * Math.PI) / 180;
+    const sw = sourceCanvas.width;
+    const sh = sourceCanvas.height;
+    const swap = degrees === 90 || degrees === 270;
+    outCanvas.width = swap ? sh : sw;
+    outCanvas.height = swap ? sw : sh;
+    const ctx = outCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.save();
+    ctx.translate(outCanvas.width / 2, outCanvas.height / 2);
+    ctx.rotate(rad);
+    ctx.drawImage(sourceCanvas, -sw / 2, -sh / 2);
+    ctx.restore();
+    return outCanvas;
+  }
+
   return {
     computeCoverCrop,
     cropToCanvas,
     enhanceGrayscale,
-    adaptiveThreshold
+    adaptiveThreshold,
+    rotateCanvas
   };
 });

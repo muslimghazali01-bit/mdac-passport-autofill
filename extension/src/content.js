@@ -422,7 +422,15 @@
     const fab = bar.querySelector('#mdac-ext-fab');
 
     bar.querySelector('#mdac-ext-scan-btn').addEventListener('click', () => {
-      ext.runtime.sendMessage({ type: 'OPEN_SCANNER' });
+      try {
+        ext.runtime.sendMessage({ type: 'OPEN_SCANNER' }, (resp) => {
+          if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+            window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
+          }
+        });
+      } catch (_err) {
+        window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
+      }
     });
 
     bar.querySelector('#mdac-ext-preset-btn').addEventListener('click', async () => {
@@ -430,7 +438,15 @@
     });
 
     bar.querySelector('#mdac-ext-options-btn').addEventListener('click', () => {
-      ext.runtime.sendMessage({ type: 'OPEN_OPTIONS' });
+      try {
+        ext.runtime.sendMessage({ type: 'OPEN_OPTIONS' }, (resp) => {
+          if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+            window.open(ext.runtime.getURL('src/options.html'), '_blank');
+          }
+        });
+      } catch (_err) {
+        window.open(ext.runtime.getURL('src/options.html'), '_blank');
+      }
     });
 
     bar.querySelector('#mdac-ext-toggle-btn').addEventListener('click', () => {
@@ -452,6 +468,13 @@
   injectPageBridge();
   injectFloatingToolbar();
   consumePendingScan();
+
+  // Mises iOS / WKWebView fallback: re-check pending scan whenever user returns to this tab
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) consumePendingScan();
+  });
+  window.addEventListener('focus', () => consumePendingScan());
+  window.addEventListener('pageshow', () => consumePendingScan());
 
   // React immediately when scanner saves a new scan or background sends direct message
   if (ext.storage && ext.storage.onChanged) {

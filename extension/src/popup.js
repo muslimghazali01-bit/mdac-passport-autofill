@@ -54,7 +54,17 @@
   });
 
   scanBtn.addEventListener('click', () => {
-    ext.runtime.sendMessage({ type: 'OPEN_SCANNER' }, () => window.close());
+    try {
+      ext.runtime.sendMessage({ type: 'OPEN_SCANNER' }, (resp) => {
+        if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+          ext.tabs.create({ url: ext.runtime.getURL('src/scanner.html'), active: true });
+        }
+        window.close();
+      });
+    } catch (_e) {
+      ext.tabs.create({ url: ext.runtime.getURL('src/scanner.html'), active: true });
+      window.close();
+    }
   });
 
   fillPresetBtn.addEventListener('click', () => {
@@ -71,7 +81,17 @@
   });
 
   optionsBtn.addEventListener('click', () => {
-    ext.runtime.sendMessage({ type: 'OPEN_OPTIONS' }, () => window.close());
+    try {
+      ext.runtime.sendMessage({ type: 'OPEN_OPTIONS' }, (resp) => {
+        if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+          ext.tabs.create({ url: ext.runtime.getURL('src/options.html'), active: true });
+        }
+        window.close();
+      });
+    } catch (_e) {
+      ext.tabs.create({ url: ext.runtime.getURL('src/options.html'), active: true });
+      window.close();
+    }
   });
 
   openMdacBtn.addEventListener('click', () => {
