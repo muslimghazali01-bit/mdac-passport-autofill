@@ -22,6 +22,7 @@
   const guideBox = document.getElementById('guideBox');
   const scanline = document.getElementById('scanline');
   const statusPill = document.getElementById('statusPill');
+  const livePreview = document.getElementById('livePreview');
   const torchBtn = document.getElementById('torchBtn');
   const closeBtn = document.getElementById('closeBtn');
   const cameraError = document.getElementById('cameraError');
@@ -71,11 +72,47 @@
   let ocrReady = false;
   let isScanningFrame = false;
   let autoScanTimer = null;
+  let scanAttempts = 0;
   let activeNameOrder = 'surname_first';
 
   function setStatus(text, tone) {
     statusPill.textContent = text;
     statusPill.className = 'status-pill' + (tone ? ` ${tone}` : '');
+  }
+
+  function setLivePreview(rawText) {
+    if (!livePreview) return;
+    const lines = String(rawText || '')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/[^A-Z0-9<]/gi, '').toUpperCase())
+      .filter((l) => l.length >= 12);
+    if (lines.length === 0) {
+      livePreview.hidden = true;
+      return;
+    }
+    const mrzLike = lines.find((l) => l.includes('<<') || l.startsWith('P<')) || lines[lines.length - 1];
+    livePreview.textContent = mrzLike.slice(0, 44);
+    livePreview.hidden = false;
+  }
+
+  function computeExactGuideRegion() {
+    const vRect = video.getBoundingClientRect();
+    const gRect = guideBox.getBoundingClientRect();
+    if (!vRect.width || !vRect.height || !gRect.width || !gRect.height) {
+      return GUIDE_REGION;
+    }
+    // Add slight vertical padding (10%) so MRZ lines near box edge aren't clipped
+    const padY = gRect.height * 0.10;
+    const left = Math.max(0, (gRect.left - vRect.left) / vRect.width);
+    const top = Math.max(0, (gRect.top - vRect.top - padY) / vRect.height);
+    const right = Math.min(1, (gRect.right - vRect.left) / vRect.width);
+    const bottom = Math.min(1, (gRect.bottom - vRect.top + padY) / vRect.height);
+    return {
+      left,
+      top,
+      width: Math.max(0.1, right - left),
+      height: Math.max(0.08, bottom - top)
+    };
   }
 
   async function loadPresetsDropdown() {
@@ -105,8 +142,15 @@
         langPath,
         workerBlobURL: false,
         cacheMethod: 'none',
+        logger: (m) => {
+          if (!ocrReady && m && m.status) {
+            const pct = typeof m.progress === 'number' ? ` ${Math.round(m.progress * 100)}%` : '';
+            setStatus(`Memuatkan OCR offline...${pct}`, '');
+          }
+        },
         errorHandler: (err) => {
           console.error('[MDAC Scanner] OCR worker error:', err);
+          setStatus('Ralat enjin OCR: ' + (err && err.message ? err.message : String(err)), 'warn');
         }
       });
 
@@ -125,7 +169,7 @@
         setStatus('Sedia — halakan kamera ke kod MRZ pasport', 'ready');
         scheduleAutoScan();
       } else {
-        setStatus('Enjin OCR siap — guna butang Kamera iPhone / Galeri', 'ready');
+        setStatus('Enjin OCR siap — guna butang Kamera / Galeri', 'ready');
       }
     } catch (err) {
       console.error('[MDAC Scanner] Failed to initialize offline OCR:', err);
@@ -168,11 +212,9 @@
     cameraError.hidden = true;
     stopCamera();
 
-    // iOS WKWebView extension pages may not expose navigator.mediaDevices.getUserMedia;
-    // gracefully switch to native iPhone camera capture mode instead of showing an error.
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       cameraErrorText.textContent =
-        'Pelayar iPhone menggunakan mod kamera foto natif. Tekan butang hijau di bawah untuk tangkap gambar pasport.';
+        'Pelayar menggunakan mod kamera foto natif. Tekan butang hijau di bawah untuk tangkap gambar pasport.';
       cameraError.hidden = false;
       captureBtn.disabled = true;
       return;
@@ -180,6 +222,7 @@
 
     try {
       const attempts = [
+        { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
         { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
         { video: { facingMode: 'environment' }, audio: false },
         { video: true, audio: false }
@@ -207,6 +250,10 @@
         if (caps && caps.torch) {
           torchBtn.hidden = false;
         }
+        // Enable continuous autofocus on Android cameras for sharp close-up MRZ text
+        if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+          videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }
       }
 
       if (ocrReady) {
@@ -218,7 +265,7 @@
       const detail = err ? `${err.name || 'Error'}: ${err.message || ''}`.trim() : 'Unknown';
       console.warn('[MDAC Scanner] Camera error:', detail);
       cameraErrorText.textContent =
-        `Kamera langsung disekat pada tab extension iOS (${detail}). Tekan "Buka Kamera iPhone" atau "Buka Kamera di Laman HTTPS MDAC" di bawah.`;
+        `Kamera langsung tidak tersedia (${detail}). Tekan "Buka Kamera" atau "Buka Kamera di Laman HTTPS MDAC" di bawah.`;
       cameraError.hidden = false;
       captureBtn.disabled = true;
     }
@@ -245,45 +292,76 @@
 
   function scheduleAutoScan() {
     clearAutoScan();
-    const shouldRun =
+    const baseReady =
       autoScanToggle.checked &&
       ocrReady &&
       resultSheet.hidden &&
       manualModal.hidden &&
       !document.hidden &&
-      mediaStream &&
-      video.readyState >= 2;
+      Boolean(mediaStream);
 
-    scanline.classList.toggle('paused', !shouldRun);
-    if (!shouldRun) return;
+    if (!baseReady) {
+      scanline.classList.add('paused');
+      return;
+    }
 
+    // If camera stream just started and first frame hasn't arrived yet, wait and retry
+    if (video.readyState < 2 || video.videoWidth === 0) {
+      scanline.classList.remove('paused');
+      autoScanTimer = setTimeout(scheduleAutoScan, 250);
+      return;
+    }
+
+    scanline.classList.remove('paused');
     autoScanTimer = setTimeout(async () => {
       await scanCurrentVideoFrame(false);
       scheduleAutoScan();
-    }, 600);
+    }, 350);
   }
 
-  async function recognizeCanvas(canvas) {
+  ['loadeddata', 'canplay', 'playing'].forEach((ev) => {
+    video.addEventListener(ev, () => {
+      if (ocrReady && mediaStream) {
+        captureBtn.disabled = false;
+        scheduleAutoScan();
+      }
+    });
+  });
+
+  function canvasToBlob(canvas, mime, quality) {
+    return new Promise((resolve) => {
+      if (typeof canvas.toBlob === 'function') {
+        canvas.toBlob((blob) => resolve(blob || canvas.toDataURL(mime, quality)), mime, quality);
+      } else {
+        resolve(canvas.toDataURL(mime, quality));
+      }
+    });
+  }
+
+  async function recognizeCanvas(canvas, mime) {
     if (!ocrWorker) return '';
-    const { data } = await ocrWorker.recognize(canvas);
+    const imgInput = await canvasToBlob(canvas, mime || 'image/jpeg', 0.92);
+    const { data } = await ocrWorker.recognize(imgInput);
     return (data && data.text) || '';
   }
 
   /**
    * Run dual-pass OCR on a prepared grayscale canvas:
-   * Pass 1: Contrast-stretched grayscale (fastest & cleanest in good light)
-   * Pass 2: Bradley adaptive threshold (rescues glare/shadows on glossy passport laminate)
+   * Pass 1: Contrast-stretched grayscale JPEG (fastest & cleanest in good light)
+   * Pass 2: Bradley adaptive threshold PNG (rescues glare/shadows on glossy passport laminate)
    */
   async function runDualPassOnCanvas(grayCanvas, acceptPartial) {
     Preprocess.enhanceGrayscale(grayCanvas);
-    const text1 = await recognizeCanvas(grayCanvas);
+    const text1 = await recognizeCanvas(grayCanvas, 'image/jpeg');
+    setLivePreview(text1);
     const parsed1 = Parser.parseMRZText(text1, { nameOrder: activeNameOrder });
     if (parsed1 && parsed1.allCriticalValid) {
       return parsed1;
     }
 
     Preprocess.adaptiveThreshold(grayCanvas, binCanvas, 0.14, 0.11);
-    const text2 = await recognizeCanvas(binCanvas);
+    const text2 = await recognizeCanvas(binCanvas, 'image/png');
+    if (text2 && text2.length > text1.length) setLivePreview(text2);
     const parsed2 = Parser.parseMRZText(text2, { nameOrder: activeNameOrder });
     if (parsed2 && parsed2.allCriticalValid) {
       return parsed2;
@@ -299,23 +377,27 @@
   async function scanCurrentVideoFrame(isManualCapture) {
     if (!ocrReady || isScanningFrame || !mediaStream || video.readyState < 2) return;
     isScanningFrame = true;
+    scanAttempts += 1;
 
     try {
       if (isManualCapture) {
         captureBtn.disabled = true;
-        setStatus('Sedang membaca kod MRZ...', '');
+        setStatus('📸 Membaca kod MRZ...', '');
+      } else {
+        setStatus(`🔍 Mengimbas automatik (#${scanAttempts})...`, 'ready');
       }
 
       const stageRect = video.getBoundingClientRect();
+      const region = computeExactGuideRegion();
       const crop = Preprocess.computeCoverCrop(
         video.videoWidth,
         video.videoHeight,
         stageRect.width || window.innerWidth,
         stageRect.height || window.innerHeight,
-        GUIDE_REGION
+        region
       );
 
-      Preprocess.cropToCanvas(video, crop, workCanvas, 1100);
+      Preprocess.cropToCanvas(video, crop, workCanvas, 1150);
       const parsed = await runDualPassOnCanvas(workCanvas, isManualCapture);
 
       if (parsed) {
@@ -323,7 +405,7 @@
         if (navigator.vibrate) navigator.vibrate([70, 30, 70]);
         showResultSheet(parsed);
       } else if (isManualCapture) {
-        setStatus('Kod MRZ tidak jelas — dekatkan & ratakan pasport dalam kotak hijau', 'warn');
+        setStatus('Kod MRZ tidak jelas — dekatkan & ratakan 2 baris P< dalam kotak hijau', 'warn');
       }
     } catch (err) {
       console.error('[MDAC Scanner] Frame scan error:', err);

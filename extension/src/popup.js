@@ -53,7 +53,30 @@
     renderSummary(active);
   });
 
+  function isIOSDevice() {
+    const ua = (navigator && navigator.userAgent) || '';
+    const plat = (navigator && navigator.platform) || '';
+    return /iPhone|iPad|iPod/i.test(ua) || (plat === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  }
+
   scanBtn.addEventListener('click', async () => {
+    if (!isIOSDevice()) {
+      // Android & Desktop: open dedicated top-level scanner.html tab (fast native camera + offline WASM)
+      try {
+        ext.runtime.sendMessage({ type: 'OPEN_SCANNER', forceTab: true }, (resp) => {
+          if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+            ext.tabs.create({ url: ext.runtime.getURL('src/scanner.html'), active: true });
+          }
+          window.close();
+        });
+      } catch (_e) {
+        ext.tabs.create({ url: ext.runtime.getURL('src/scanner.html'), active: true });
+        window.close();
+      }
+      return;
+    }
+
+    // iOS / iPhone: route to HTTPS MDAC page for in-page camera modal
     await Presets.storageSet({ mdac_open_scanner_on_load: Date.now() });
     try {
       ext.runtime.sendMessage({ type: 'OPEN_SCANNER', preferInPage: true }, (resp) => {

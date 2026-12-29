@@ -76,7 +76,11 @@
       const msg = event.data;
       if (!msg || msg.source !== 'mdac-ocr-bridge') return;
 
-      if (msg.type === 'OCR_READY') {
+      if (msg.type === 'OCR_PROGRESS') {
+        if (!bridgeReady) {
+          setStatus(`Memuatkan OCR offline... ${msg.progress || 0}%`, '');
+        }
+      } else if (msg.type === 'OCR_READY') {
         bridgeReady = true;
         bridgeFailed = false;
         if (ui.captureBtn && mediaStream) ui.captureBtn.disabled = false;
@@ -195,23 +199,31 @@
     function scheduleAutoScan() {
       clearAutoScan();
       if (!modalEl || modalEl.hidden) return;
-      const shouldRun =
+      const baseReady =
         ui.autoScanToggle &&
         ui.autoScanToggle.checked &&
         bridgeReady &&
         ui.resultSheet.hidden &&
         ui.manualModal.hidden &&
         !document.hidden &&
-        mediaStream &&
-        ui.video.readyState >= 2;
+        Boolean(mediaStream);
 
-      if (ui.scanline) ui.scanline.classList.toggle('paused', !shouldRun);
-      if (!shouldRun) return;
+      if (!baseReady) {
+        if (ui.scanline) ui.scanline.classList.add('paused');
+        return;
+      }
 
+      if (ui.video.readyState < 2 || ui.video.videoWidth === 0) {
+        if (ui.scanline) ui.scanline.classList.remove('paused');
+        autoScanTimer = setTimeout(scheduleAutoScan, 250);
+        return;
+      }
+
+      if (ui.scanline) ui.scanline.classList.remove('paused');
       autoScanTimer = setTimeout(async () => {
         await scanCurrentVideoFrame(false);
         scheduleAutoScan();
-      }, 650);
+      }, 450);
     }
 
     async function scanCurrentVideoFrame(isManualCapture) {

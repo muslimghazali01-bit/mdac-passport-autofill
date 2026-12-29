@@ -37,6 +37,11 @@
         langPath,
         workerBlobURL: false,
         cacheMethod: 'none',
+        logger: (m) => {
+          if (!worker && m && typeof m.progress === 'number') {
+            reply({ type: 'OCR_PROGRESS', progress: Math.round(m.progress * 100) });
+          }
+        },
         errorHandler: (err) => {
           reply({ type: 'OCR_ERROR', error: String(err && err.message ? err.message : err) });
         }

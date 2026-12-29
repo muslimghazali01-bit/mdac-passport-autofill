@@ -445,24 +445,40 @@
         })
       : null;
 
+    function isIOSDevice() {
+      const ua = (navigator && navigator.userAgent) || '';
+      const plat = (navigator && navigator.platform) || '';
+      return /iPhone|iPad|iPod/i.test(ua) || (plat === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    }
+
+    function openScannerTabDirect() {
+      try {
+        ext.runtime.sendMessage({ type: 'OPEN_SCANNER', forceTab: true }, (resp) => {
+          if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+            window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
+          }
+        });
+      } catch (_err) {
+        window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
+      }
+    }
+
     window.__MDACOpenInPageScanner = () => {
       if (inPageScanner) {
         inPageScanner.open();
       } else {
-        try {
-          ext.runtime.sendMessage({ type: 'OPEN_SCANNER' }, (resp) => {
-            if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
-              window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
-            }
-          });
-        } catch (_err) {
-          window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
-        }
+        openScannerTabDirect();
       }
     };
 
     bar.querySelector('#mdac-ext-scan-btn').addEventListener('click', () => {
-      window.__MDACOpenInPageScanner();
+      if (isIOSDevice()) {
+        // iOS blocks getUserMedia on chrome-extension:// — use HTTPS in-page scanner modal
+        window.__MDACOpenInPageScanner();
+      } else {
+        // Android & Desktop: top-level scanner.html runs Tesseract + camera natively with zero iframe overhead
+        openScannerTabDirect();
+      }
     });
 
     bar.querySelector('#mdac-ext-preset-btn').addEventListener('click', async () => {

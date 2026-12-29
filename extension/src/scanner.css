@@ -212,6 +212,14 @@ html, body {
   font-weight: 700;
 }
 
+.status-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 94%;
+}
+
 .status-pill {
   background: rgba(15, 23, 42, 0.88);
   color: #f8fafc;
@@ -221,8 +229,23 @@ html, body {
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   text-align: center;
-  max-width: 92%;
+  max-width: 100%;
 }
+
+.live-preview {
+  background: rgba(0, 0, 0, 0.72);
+  color: #86efac;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-preview[hidden] { display: none; }
 
 .status-pill.ready {
   border-color: rgba(74, 222, 128, 0.55);

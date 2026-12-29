@@ -213,7 +213,25 @@
     showSaveStatus(`✅ Tetapan "${updated.presetName}" berjaya disimpan!`);
   });
 
+  function isIOSDevice() {
+    const ua = (navigator && navigator.userAgent) || '';
+    const plat = (navigator && navigator.platform) || '';
+    return /iPhone|iPad|iPod/i.test(ua) || (plat === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  }
+
   openScannerBtn.addEventListener('click', async () => {
+    if (!isIOSDevice()) {
+      try {
+        ext.runtime.sendMessage({ type: 'OPEN_SCANNER', forceTab: true }, (resp) => {
+          if ((ext.runtime && ext.runtime.lastError) || !resp || !resp.ok) {
+            window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
+          }
+        });
+      } catch (_e) {
+        window.open(ext.runtime.getURL('src/scanner.html'), '_blank');
+      }
+      return;
+    }
     await Presets.storageSet({ mdac_open_scanner_on_load: Date.now() });
     try {
       ext.runtime.sendMessage({ type: 'OPEN_SCANNER', preferInPage: true }, (resp) => {
